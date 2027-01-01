@@ -20,7 +20,9 @@ The formula installs the [published archives](https://github.com/jackdimarco/har
 
 ## Maintenance
 
-[Harpoon Actions](https://github.com/jackdimarco/homebrew-tap/actions/workflows/harpoon.yml) checks the latest stable release hourly. Run the workflow manually to check immediately. If GitHub suspends the schedule after inactivity, re-enable it on the same page.
+Harpoon pushes a tag such as `harpoon-v0.2.0` to this tap after publishing a stable GitHub release. The tag points to the tap’s current `main` commit and triggers verification of that exact Harpoon release.
+
+To retry, run [Harpoon Actions](https://github.com/jackdimarco/homebrew-tap/actions/workflows/harpoon.yml) on `main`. Leave the tag blank for the latest stable release or enter a published tag such as `v0.2.0`.
 
 The updater compares the release checksums with GitHub’s asset digests. Both operating systems install and test the same formula before the publishing job opens and rebase-merges an update PR. A changed checksum on an existing version stops the update for manual review.
 

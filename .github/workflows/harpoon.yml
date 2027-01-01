@@ -4,9 +4,13 @@ on:
   pull_request:
   push:
     branches: [main]
-  schedule:
-    - cron: '17 * * * *'
+    tags: ['harpoon-v*']
   workflow_dispatch:
+    inputs:
+      tag:
+        description: Published Harpoon tag (blank for latest stable)
+        required: false
+        type: string
 
 permissions:
   contents: read
@@ -23,16 +27,20 @@ jobs:
         with:
           persist-credentials: false
       - id: release
-        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+        if: github.event_name == 'workflow_dispatch' || github.ref_type == 'tag'
+        env:
+          RELEASE_TAG: ${{ inputs.tag }}
         run: |
-          tag=$(python3 scripts/update.py)
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            RELEASE_TAG=${GITHUB_REF_NAME#harpoon-}
+          fi
+          tag=$(python3 scripts/update.py --tag "$RELEASE_TAG")
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
       - id: formula
         run: echo "digest=$(sha256sum Formula/harpoon.rb | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
 
   install:
     needs: prepare
-    if: github.event_name != 'schedule' || needs.prepare.outputs.tag != ''
     strategy:
       fail-fast: false
       matrix:
@@ -55,7 +63,7 @@ jobs:
           HOMEBREW_NO_AUTO_UPDATE: '1'
         run: |
           if [[ -n "$TAG" ]]; then
-            test "$(python3 scripts/update.py)" = "$TAG"
+            test "$(python3 scripts/update.py --tag "$TAG")" = "$TAG"
           fi
           echo "$DIGEST  Formula/harpoon.rb" | shasum -a 256 -c -
           bash scripts/verify.sh
@@ -63,9 +71,9 @@ jobs:
   publish:
     needs: [prepare, install]
     if: >-
-      github.repository == 'jackdimarco/homebrew-tap' && github.ref == 'refs/heads/main' &&
-      (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') &&
-      needs.prepare.outputs.tag != ''
+      github.repository == 'jackdimarco/homebrew-tap' && needs.prepare.outputs.tag != '' &&
+      ((github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
+       (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/harpoon-v')))
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     concurrency: publish-harpoon
@@ -82,7 +90,7 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git ls-remote origin refs/heads/main | cut -f1)" = "$GITHUB_SHA"
-          test "$(python3 scripts/update.py)" = "$TAG"
+          test "$(python3 scripts/update.py --tag "$TAG")" = "$TAG"
           echo "$DIGEST  Formula/harpoon.rb" | sha256sum -c -
           branch="chore/harpoon-$TAG"
           title="chore(harpoon): update to $TAG"

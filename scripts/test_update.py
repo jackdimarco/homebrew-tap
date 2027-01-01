@@ -1,4 +1,5 @@
 import hashlib
+import json
 import unittest
 
 import update
@@ -22,6 +23,23 @@ class ReleaseTest(unittest.TestCase):
 
     def apply(self):
         return update.candidate(self.source, self.release, lambda _: self.manifest)
+
+    def test_published_tag_and_manual_fallback(self):
+        urls = []
+
+        def download(url):
+            urls.append(url)
+            return json.dumps(self.release)
+
+        self.assertEqual(update.get_release(self.tag, download), self.release)
+        self.assertEqual(update.get_release("", download), self.release)
+        base = "https://api.github.com/repos/jackdimarco/harpoon/releases"
+        self.assertEqual(urls, [f"{base}/tags/{self.tag}", f"{base}/latest"])
+        with self.assertRaisesRegex(ValueError, "does not match"):
+            update.get_release(self.current, download)
+        for tag in ("v1.0.1-beta", "../latest"):
+            with self.assertRaisesRegex(ValueError, "Invalid stable"):
+                update.get_release(tag, self.fail)
 
     def test_update_and_repeat(self):
         result = self.apply()
