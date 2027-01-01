@@ -1,3 +1,4 @@
+import argparse
 import hashlib
 import json
 import re
@@ -25,6 +26,17 @@ def version(tag):
 def formula_tag(source):
     tag, = set(re.findall(r"/download/(v[^/]+)/", source))
     return tag
+
+
+def get_release(tag, download=fetch):
+    endpoint = "latest"
+    if tag:
+        version(tag)
+        endpoint = f"tags/{tag}"
+    release = json.loads(download(f"https://api.github.com/repos/{REPO}/releases/{endpoint}"))
+    if tag and release["tag_name"] != tag:
+        raise ValueError("Release does not match the requested tag")
+    return release
 
 
 def candidate(source, release, download=fetch):
@@ -63,9 +75,11 @@ def candidate(source, release, download=fetch):
 
 
 if __name__ == "__main__":
-    latest = json.loads(fetch(f"https://api.github.com/repos/{REPO}/releases/latest"))
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--tag", help="Published stable tag, defaults to the latest stable release")
+    release = get_release(parser.parse_args().tag)
     original = FORMULA.read_text(encoding="utf-8")
-    updated = candidate(original, latest)
+    updated = candidate(original, release)
     if original != updated:
         FORMULA.write_text(updated, encoding="utf-8")
-        print(latest["tag_name"])
+        print(release["tag_name"])
